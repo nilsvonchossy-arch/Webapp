@@ -1,0 +1,64 @@
+# Auslandsuni-Finder
+
+Inoffizieller „Wahl-O-Mat“ für das Bachelor-Austauschsemester an der WU Wien. Man beantwortet 16 Fragen (Stadt, Nachtleben, Klima, Kosten, Prestige, Karriere …) und bekommt die Partneruniversitäten nach Übereinstimmung gerankt – mit Begründung, Quellen, Vergleich von bis zu 3 Unis und Teilen-Link.
+
+- Kein Login, keine Datenbank, kein Build-Schritt: reines HTML/CSS/JavaScript
+- Antworten bleiben im Browser (localStorage); der Teilen-Link enthält Antworten und Filter, aber nie den Notenschnitt
+- Daten in `daten/*.json`, bearbeitbar ohne Programmierkenntnisse → [DATEN-ANLEITUNG.md](DATEN-ANLEITUNG.md)
+- Was sich gegenüber dem ursprünglichen Recherche-Ordner geändert hat → [AENDERUNGEN.md](AENDERUNGEN.md)
+
+## Online stellen (kostenlos)
+
+### Variante A: GitHub Pages (empfohlen)
+
+1. Auf github.com im Repository **Settings → Pages** öffnen.
+2. Unter **Build and deployment → Source** „Deploy from a branch“ wählen, Branch `main` und Ordner `/ (root)`, dann **Save**.
+3. Nach 1–2 Minuten steht oben die Adresse, z. B. `https://<benutzername>.github.io/Webapp/`.
+
+Hinweis: Mit einem kostenlosen GitHub-Konto funktioniert Pages nur bei **öffentlichen** Repositories. Die Daten enthalten keine persönlichen Informationen.
+
+### Variante B: Vercel (geht auch mit privatem Repository)
+
+1. Auf [vercel.com](https://vercel.com) mit GitHub anmelden → **Add New → Project** → dieses Repository importieren.
+2. Framework Preset **Other**, Build Command leer lassen, Output Directory leer (= Hauptordner) → **Deploy**.
+
+Jede Änderung auf `main` (z. B. neue Daten) geht bei beiden Varianten automatisch online.
+
+## Lokal starten
+
+```bash
+python3 -m http.server 8000
+# http://localhost:8000 öffnen (direktes Öffnen der index.html funktioniert nicht, weil die Daten per fetch geladen werden)
+```
+
+## Tests
+
+```bash
+node --test
+```
+
+Die Tests prüfen die Matching-Logik, die Filter, den Teilen-Link und ob jeder Datenwert zwischen 1 und 5 liegt und eine Quelle hat. Auf GitHub laufen sie bei jedem Push automatisch (Reiter **Actions**).
+
+## Wie das Matching rechnet
+
+- Jede Uni hat pro Kategorie einen Wert von 1 bis 5 (Stadtwerte aus `staedte.json`, Uni-Werte aus `unis.json`).
+- **Skala-Fragen** (Stadtgröße, Nachtleben, Klima, Entfernung, Kultur): Die Antwort ist ein Zielwert (trifft voll zu = 5 … gar nicht = 1). Übereinstimmung = 1 − |Ziel − Wert| / 4.
+- **Wichtigkeits-Fragen** (Natur, Reisen, Kosten, Sicherheit, Englisch, Community, Prestige, Karriere, Campus, Förderung): Die Antwort bestimmt das Gewicht (1 / 0,75 / 0,5 / 0,25 / 0). Übereinstimmung = (Wert − 1) / 4.
+- **Sprachen** (Mehrfachauswahl): 100 %, wenn im Land eine der gewählten Sprachen gesprochen wird, sonst 0 %.
+- „Besonders wichtig“ verdoppelt das Gewicht, übersprungene Fragen zählen nicht.
+- **Match % = Σ (Gewicht × Übereinstimmung) / Σ Gewicht.**
+- Filter (Länder, Europa/Übersee, englische Kurse, Plätze, Notenschnitt) blenden Unis aus und ändern die Prozente nicht.
+
+**Notenschnitt (vorläufig, noch zu klären):** Verglichen wird mit der GPA-Anforderung der Partneruni (K.-o.) und mit der WU-Empfehlung aus der Platzliste: 50 % eigener Schnitt + 50 % bestmögliche Interviewnote (1) gegen den empfohlenen Mindest-Gesamtscore. Die Logik steckt in `gpaStatus()` in `matching.js`.
+
+## Dateien
+
+```
+index.html, style.css, app.js   Oberfläche
+matching.js                     Matching, Filter, Notenschnitt, Teilen-Link (ohne DOM, testbar)
+daten/                          unis.json, staedte.json, fragen.json
+quellen/                        unveränderte Kopie der Partner-CSV aus dem Recherche-Ordner
+test/app.test.mjs               Tests (node --test)
+```
+
+Inoffizielles Projekt von Studierenden, nicht von der WU Wien. Alle Angaben ohne Gewähr – vor der Bewerbung die offiziellen WU-Seiten prüfen.
