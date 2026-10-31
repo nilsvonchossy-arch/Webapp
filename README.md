@@ -11,6 +11,8 @@ Inoffizieller „Wahl-O-Mat“ für das Bachelor-Austauschsemester an der WU Wie
 - **Wrapped erstellen:** deine Top 7 als Story-Bild (9:16) mit Foto der Stadt deiner Nr. 1, Reise-Typ und Entfernungsgrafik, dazu ein zweiseitiges PDF mit dem kompletten Ranking – direkt per WhatsApp teilbar
 - Komplettes Ranking zusätzlich als Tabelle (CSV) für Excel, Numbers und Google Sheets
 
+**Live:** https://auslandsuni-finder.vercel.app (Vercel, jede Änderung auf `main` geht automatisch online)
+
 ## Online stellen (kostenlos)
 
 ### Variante A: GitHub Pages (empfohlen)
