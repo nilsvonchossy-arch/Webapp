@@ -6,6 +6,8 @@ Inoffizieller „Wahl-O-Mat“ für das Bachelor-Austauschsemester an der WU Wie
 - Antworten bleiben im Browser (localStorage); der Teilen-Link enthält Antworten und Filter, aber nie den Notenschnitt
 - Daten in `daten/*.json`, bearbeitbar ohne Programmierkenntnisse → [DATEN-ANLEITUNG.md](DATEN-ANLEITUNG.md)
 - Was sich gegenüber dem ursprünglichen Recherche-Ordner geändert hat → [AENDERUNGEN.md](AENDERUNGEN.md)
+- Gestaltung nach Apples Human Interface Guidelines (Dynamic Type, Hell/Dunkel, „Kontrast erhöhen“, VoiceOver) → [DESIGN-REVIEW.md](DESIGN-REVIEW.md)
+- Am iPhone über **Teilen → Zum Home-Bildschirm** wie eine App installierbar
 
 ## Online stellen (kostenlos)
 
@@ -55,6 +57,7 @@ Die Tests prüfen die Matching-Logik, die Filter, den Teilen-Link und ob jeder D
 
 ```
 index.html, style.css, app.js   Oberfläche
+manifest.webmanifest, icons/    Home-Bildschirm-Icon
 matching.js                     Matching, Filter, Notenschnitt, Teilen-Link (ohne DOM, testbar)
 daten/                          unis.json, staedte.json, fragen.json
 quellen/                        unveränderte Kopie der Partner-CSV aus dem Recherche-Ordner

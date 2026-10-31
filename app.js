@@ -9,6 +9,7 @@ let geteilt = null;         // Zustand aus einem geteilten Link (überschreibt e
 let wichtigTmp = false, auswahlTmp = [];
 const offen = new Set();
 let vergleich = [];
+let vglHinweis = '', gpaFehler = false, gpaRoh = '', wechselt = false;
 
 function neuerZustand() {
   return { antworten: {}, semester: 'offen', gpa: null, idx: 0,
@@ -24,16 +25,19 @@ const komma = x => String(Math.round(x * 10) / 10).replace('.', ',');
 const tausend = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const kurz = s => String(s || '').split(' (')[0].split(', Großraum')[0];
 const ICON = {
-  zurueck: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  stern: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="currentColor"/></svg>',
-  sternLeer: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+  zurueck: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  teilen: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M7 11H5v10h14V11h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  filter: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  chevron: '<svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  stern: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="currentColor"/></svg>',
+  sternLeer: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
 };
 
 function zustand() { return geteilt || S; }
 function toast(text) {
   const t = document.getElementById('toast');
   t.textContent = text; t.classList.add('sichtbar');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('sichtbar'), 2600);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('sichtbar'), 4000);
 }
 function go(v, ersetzen = false) {
   view = v;
@@ -49,35 +53,42 @@ window.addEventListener('popstate', e => {
 
 function render(neu = false) {
   speichern();
+  // Fokus nach dem Neu-Zeichnen auf dasselbe Bedienelement zurücksetzen (Tastatur, VoiceOver)
+  const a = document.activeElement, d = a?.dataset || {};
+  const sel = d.a ? `[data-a="${d.a}"]${d.v != null ? `[data-v="${CSS.escape(d.v)}"]` : ''}` : d.i ? `[data-i="${d.i}"]` : null;
   app.innerHTML = { start: vStart, setup: vSetup, frage: vFrage, filter: vFilter, ergebnis: vErgebnis, vergleich: vVergleich }[view]();
   if (neu) {
     window.scrollTo(0, 0);
     app.querySelector('h1')?.focus({ preventScroll: true });
-  }
+  } else if (sel) app.querySelector(sel)?.focus({ preventScroll: true });
 }
 
 /* ---------- Bildschirme ---------- */
 
-function kopf(titel, zurueck = 'zurueck') {
-  return `<header class="kopf"><button class="icon-btn" data-a="${zurueck}" aria-label="Zurück">${ICON.zurueck}<span>Zurück</span></button>
-    <span class="titel">${esc(titel)}</span></header>`;
+function kopf(aktion, label = 'Zurück') {
+  return `<header class="kopf"><button class="icon-btn" data-a="${aktion}">${ICON.zurueck}<span>${esc(label)}</span></button></header>`;
+}
+function gpaFeld(id) {
+  return `<input id="${id}" class="feld" inputmode="decimal" autocomplete="off" placeholder="z. B. 1,8" value="${esc(gpaFehler ? gpaRoh : S.gpa ? komma(S.gpa) : '')}" data-i="gpa"
+    ${gpaFehler ? `aria-invalid="true" aria-describedby="${id}-fehler"` : ''}>
+    ${gpaFehler ? `<p class="fehler" id="${id}-fehler">Bitte einen Schnitt zwischen 1,0 und 5,0 eingeben, z. B. 1,8.</p>` : ''}`;
 }
 
 function vStart() {
   const aktiv = D.unis.filter(u => u.status === 'aktiv').length;
-  const hatErgebnis = Object.keys(S.antworten).length > 0;
+  const hatErgebnis = Object.keys(S.antworten).length > 0, n = D.fragen.length;
   return `<section class="start">
     <div class="ticket-deko" aria-hidden="true"><b>VIE</b> ✈ <b>???</b><span>· WU-Austausch</span></div>
     <h1 tabindex="-1">Auslandsuni-Finder</h1>
-    <p class="leise abstand">Beantworte 16 kurze Fragen wie beim Wahl-O-Mat. Danach siehst du, welche WU-Partneruniversitäten am besten zu dir passen – mit Begründung und Quellen.</p>
+    <p class="leise abstand">Beantworte ${n} kurze Fragen wie beim Wahl-O-Mat. Danach siehst du, welche WU-Partneruniversitäten am besten zu dir passen – mit Begründung und Quellen.</p>
     <div class="fakten">
       <div class="fakt"><b>${aktiv}</b>Partnerunis</div>
-      <div class="fakt"><b>16</b>Fragen</div>
+      <div class="fakt"><b>${n}</b>Fragen</div>
       <div class="fakt"><b>3 Min.</b>Dauer</div>
     </div>
     <div class="stack">
-      <button class="btn btn-primaer" data-a="start">${hatErgebnis ? 'Interview neu starten' : 'Interview starten'}</button>
-      ${hatErgebnis ? '<button class="btn btn-sekundaer" data-a="zum-ergebnis">Zu meinem Ergebnis</button>' : ''}
+      ${hatErgebnis ? `<button class="btn btn-primaer" data-a="zum-ergebnis">Zu meinem Ergebnis</button>
+      <button class="btn btn-sekundaer" data-a="start">Antworten überarbeiten</button>` : '<button class="btn btn-primaer" data-a="start">Interview starten</button>'}
     </div>
     <p class="hinweis-box abstand">Inoffizielles Projekt von Studierenden, nicht von der WU. Datenbasis: WU-Partnerliste (Aug. 2026) und Platzliste WS 2027/28 (Okt. 2026). Viele Werte sind geschätzt und so markiert – vor der Bewerbung bitte in den offiziellen WU-Unterlagen prüfen. Deine Antworten bleiben auf deinem Gerät.</p>
   </section>`;
@@ -90,7 +101,7 @@ function segment(aktion, aktuell, optionen, label) {
 const SEMESTER = [['ws', 'WS 2027/28'], ['ss', 'SS 2028'], ['offen', 'Noch offen']];
 
 function vSetup() {
-  return `${kopf('Vorab', 'zur-start')}
+  return `${kopf('zur-start', 'Start')}
   <h1 tabindex="-1">Zwei Dinge vorab</h1>
   <div class="abstand">
     <div class="gruppe">
@@ -101,10 +112,10 @@ function vSetup() {
     <div class="gruppe">
       <h3><label for="gpa">Dein Notenschnitt (optional)</label></h3>
       <p class="leise">WU-Skala, z. B. 1,8. Damit markieren wir Unis, deren Anforderungen schwer erreichbar sind. Der Schnitt bleibt auf deinem Gerät und wird nicht mitgeteilt. <em>Vorläufige Logik.</em></p>
-      <input id="gpa" class="feld" inputmode="decimal" autocomplete="off" placeholder="z. B. 1,8" value="${S.gpa ? komma(S.gpa) : ''}" data-i="gpa">
+      ${gpaFeld('gpa')}
     </div>
   </div>
-  <div class="abstand"><button class="btn btn-primaer" data-a="setup-weiter">Los geht's</button></div>`;
+  <div class="abstand"><button class="btn btn-primaer" data-a="setup-weiter">Weiter zu den Fragen</button></div>`;
 }
 
 function sprachenListe() {
@@ -126,9 +137,9 @@ function vFrage() {
       `<button class="antwort" data-a="antwort" data-v="${o.wert}" aria-pressed="${a?.wert === o.wert}">${o.text}</button>`).join('')}</div>`;
   }
   return `<header class="kopf">
-      <button class="icon-btn" data-a="frage-zurueck" aria-label="Zurück">${ICON.zurueck}</button>
-      <div class="fortschritt" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${S.idx}"><span style="width:${pct}%"></span></div>
-      <span class="zaehler">${S.idx + 1}/${n}</span>
+      <button class="icon-btn" data-a="frage-zurueck" aria-label="${S.idx ? 'Vorherige Frage' : 'Zurück zu den Vorab-Fragen'}">${ICON.zurueck}</button>
+      <div class="fortschritt" role="progressbar" aria-label="Frage ${S.idx + 1} von ${n}" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${S.idx}"><span style="width:${pct}%"></span></div>
+      <span class="zaehler" aria-hidden="true">${S.idx + 1}/${n}</span>
     </header>
     <section class="frage">
       <p class="thema">${esc(f.thema)}</p>
@@ -161,7 +172,7 @@ function vFilter() {
   }).join('');
   const schalter = (k, text, hilfe) => `<label class="schalter"><span>${text}${hilfe ? `<br><span class="klein">${hilfe}</span>` : ''}</span>
     <input type="checkbox" role="switch" data-i="${k}" ${f[k] ? 'checked' : ''}></label>`;
-  return `${kopf('Filter', 'filter-zurueck')}
+  return `${kopf('filter-zurueck', 'Ranking')}
   <h1 tabindex="-1">Filter &amp; K.-o.-Kriterien</h1>
   <p class="leise" style="margin-top:6px">Ausgeschlossene Unis tauchen im Ranking nicht auf.</p>
   <div class="abstand">
@@ -174,7 +185,7 @@ function vFilter() {
     </div>
     <div class="gruppe"><h3><label for="gpa2">Notenschnitt</label> <span class="pill">vorläufig</span></h3>
       <p class="leise">Vergleich mit der GPA-Anforderung der Partneruni und den WU-Empfehlungen aus früheren Vergaben.</p>
-      <input id="gpa2" class="feld" inputmode="decimal" autocomplete="off" placeholder="z. B. 1,8" value="${S.gpa ? komma(S.gpa) : ''}" data-i="gpa">
+      ${gpaFeld('gpa2')}
       ${schalter('gpaAusblenden', 'Unerreichbare ausblenden', 'Partner-Anforderung nicht erfüllt oder laut WU-Formel unrealistisch')}
     </div>
     <div class="gruppe"><h3>Länder</h3>
@@ -184,7 +195,7 @@ function vFilter() {
       ${f.laender.length ? '<button class="btn-text" data-a="laender-leeren" style="margin-top:12px">Auswahl zurücksetzen</button>' : ''}
     </div>
   </div>
-  <div class="vergleich-leiste"><span>${anzahl} Unis</span><button class="btn" data-a="filter-fertig">Ergebnis anzeigen</button></div>`;
+  <div class="vergleich-leiste"><span>${anzahl} ${anzahl === 1 ? 'Uni' : 'Unis'}</span><button class="btn" data-a="filter-fertig">Ranking anzeigen</button></div>`;
 }
 
 function punkte(w) {
@@ -240,7 +251,7 @@ function kategorien(u, stadt, details) {
     return `<div class="kat"><span class="name">${esc(f.thema)}${b.geschaetzt ? '<span class="pill">geschätzt</span>' : ''}</span>
       <span>${b.wert != null ? punkte(b.wert) : ''}</span>
       ${b.info ? `<span class="info">${esc(b.info)}</span>` : ''}
-      <span class="info">Deine Antwort: ${esc(antwortText(f, z.antworten[f.id]))}${d && d.gewicht > 0 ? ` · Übereinstimmung ${Math.round(d.treffer * 100)} %` : ''}</span>
+      <span class="info">Deine Antwort: ${esc(antwortText(f, z.antworten[f.id]))}${d && d.gewicht > 0 ? ` · Übereinstimmung ${Math.round(d.treffer * 100)}\u00a0%` : ''}</span>
       ${quelle(b)}</div>`;
   }).join('');
 }
@@ -254,19 +265,19 @@ function karte(e, rang) {
   const istOffen = offen.has(u.id), imVgl = vergleich.includes(u.id);
   return `<li class="pass"><div class="pass-oben">
     <div class="pass-haupt">
-      <div class="route"><b>VIE</b><span aria-hidden="true">✈</span><b>${esc(stadt.iata)}</b><span>· ${tausend(stadt.entfernung_km)} km</span><span class="rang">#${rang}</span></div>
-      <h3>${esc(u.name)}</h3>
-      <p class="meta">${esc(stadt.name)} · ${esc(u.land)}</p>
+      <div class="route" aria-hidden="true"><b>VIE</b><span>✈</span><b>${esc(stadt.iata)}</b><span>· ${tausend(stadt.entfernung_km)} km</span><span class="rang">#${rang}</span></div>
+      <h3><span class="sr">Platz ${rang}: </span>${esc(u.name)}</h3>
+      <p class="meta">${esc(stadt.name)} · ${esc(u.land)}<span class="sr">, ${tausend(stadt.entfernung_km)} Kilometer von Wien</span></p>
       <div class="badges">
         <span class="badge">${esc(u.programm)}</span>
         <span class="badge ${p.anzahl ? '' : 'warn'}">${esc(p.text)}</span>
         ${g ? `<span class="badge ${gk}">${esc(g.text)}</span>` : ''}
       </div>
     </div>
-    <div class="pass-stub"><div class="match">${e.prozent ?? '–'}<small>${e.prozent != null ? '%' : ''}</small></div><div class="match-label">Match</div></div>
+    <div class="pass-stub"><div class="match" aria-hidden="true">${e.prozent ?? '–'}<small>${e.prozent != null ? '%' : ''}</small></div><div class="match-label"><span class="sr">${e.prozent != null ? e.prozent + ' Prozent ' : 'kein '}</span>Match</div></div>
   </div>
   <div class="pass-aktionen">
-    <button data-a="details" data-v="${esc(u.id)}" aria-expanded="${istOffen}">${istOffen ? 'Weniger' : 'Warum?'}</button>
+    <button data-a="details" data-v="${esc(u.id)}" aria-expanded="${istOffen}">Begründung ${ICON.chevron}</button>
     <button data-a="vgl" data-v="${esc(u.id)}" aria-pressed="${imVgl}">${imVgl ? '✓ Im Vergleich' : 'Vergleichen'}</button>
   </div>
   ${istOffen ? `<div class="details">
@@ -274,7 +285,7 @@ function karte(e, rang) {
     ${u.campus_hinweis ? `<p class="klein" style="margin-top:12px">Campus: ${esc(u.campus_hinweis)}</p>` : ''}
     <h4>Alle Kategorien</h4>${kategorien(u, stadt, e.details)}
     <div class="kat"><span class="name">Förderung</span><span>${punkte(u.werte.foerderung.wert)}</span><span class="info">${esc(u.werte.foerderung.info || '')}</span>${quelle(u.werte.foerderung)}</div>
-    <h4>Plätze &amp; Notenschnitt</h4>${g ? `<p class="${gk ? 'badge ' + gk : 'leise'}" style="display:block;margin-bottom:8px">${esc(g.text)} (vorläufig): ${esc(g.erklaerung)}</p>` : ''}${platzTabelle(u)}
+    <h4>Plätze &amp; Notenschnitt</h4>${g ? `<p class="notiz"><span class="badge ${gk}">${esc(g.text)}</span> ${esc(g.erklaerung)} <span class="pill">vorläufig</span></p>` : ''}${platzTabelle(u)}
     ${u.programm_hinweis ? `<p class="klein" style="margin-top:8px">${esc(u.programm_hinweis)}</p>` : ''}
     ${u.hinweise ? `<h4>Hinweise aus der Recherche</h4><ul class="passt">${u.hinweise.map(h => `<li><span class="zeichen">·</span><span>${esc(h)}</span></li>`).join('')}</ul>` : ''}
     <p class="klein" style="margin-top:12px"><a href="https://exchangereports.wu.ac.at/en/pub/reports" target="_blank" rel="noopener">Erfahrungsberichte auf exchangereports.wu.ac.at</a></p>
@@ -290,17 +301,17 @@ function vErgebnis() {
   return `${geteilt ? `<div class="banner"><b>Geteiltes Ranking</b><p class="leise">Du siehst das Ergebnis von jemand anderem. Deine eigenen Antworten bleiben unverändert.</p>
       <button class="btn btn-primaer" data-a="geteilt-eigenes">Eigenes Interview starten</button>
       <button class="btn btn-text" data-a="geteilt-zu">Zu meinem Ergebnis</button></div>` : ''}
-    <header class="kopf"><button class="icon-btn" data-a="zur-start" aria-label="Zur Startseite">${ICON.zurueck}<span>Start</span></button><span class="titel"></span></header>
+    ${kopf('zur-start', 'Start')}
     <div class="ergebnis-kopf"><div><h1 tabindex="-1">${geteilt ? 'Geteiltes Ranking' : 'Dein Ranking'}</h1><p class="leise">${liste.length} Unis · ${beantwortet} von ${D.fragen.length} Fragen beantwortet</p></div></div>
     <div class="leiste">
-      <button class="btn btn-sekundaer" data-a="teilen">Teilen</button>
-      <button class="btn btn-sekundaer" data-a="zum-filter">Filter${filterAnzahl(z.filter) ? ` (${filterAnzahl(z.filter)})` : ''}</button>
+      <button class="btn btn-sekundaer" data-a="teilen">${ICON.teilen}Teilen</button>
+      <button class="btn btn-sekundaer" data-a="zum-filter">${ICON.filter}Filter${filterAnzahl(z.filter) ? ` (${filterAnzahl(z.filter)})` : ''}</button>
       ${geteilt ? '' : '<button class="btn btn-sekundaer" data-a="antworten-aendern">Antworten ändern</button>'}
     </div>
-    ${beantwortet ? '' : '<p class="hinweis-box">Du hast noch keine Frage beantwortet – das Ranking ist alphabetisch.</p>'}
-    ${liste.length ? `<ol class="liste">${sichtbar.map((e, i) => karte(e, i + 1)).join('')}</ol>` : '<p class="hinweis-box">Keine Uni erfüllt alle Filter. Lockere die Filter etwas.</p>'}
+    ${beantwortet ? '' : `<div class="hinweis-box">Noch keine Frage beantwortet – das Ranking ist deshalb alphabetisch.${geteilt ? '' : '<button class="btn btn-primaer" data-a="antworten-aendern">Interview starten</button>'}</div>`}
+    ${liste.length ? `<ol class="liste">${sichtbar.map((e, i) => karte(e, i + 1)).join('')}</ol>` : '<div class="hinweis-box">Keine Uni erfüllt alle Filter.<button class="btn btn-sekundaer" data-a="zum-filter">Filter anpassen</button></div>'}
     ${liste.length > sichtbar.length ? `<button class="btn btn-sekundaer abstand" data-a="mehr">Weitere ${Math.min(30, liste.length - sichtbar.length)} anzeigen</button>` : ''}
-    ${vergleich.length ? `<div class="vergleich-leiste"><span>${vergleich.length} ausgewählt</span><button class="btn" data-a="vergleichen" ${vergleich.length < 2 ? 'disabled' : ''}>${vergleich.length < 2 ? 'Mind. 2 wählen' : 'Vergleichen'}</button></div>` : ''}`;
+    ${vergleich.length ? `<div class="vergleich-leiste"><span>${vergleich.length} von 3 ausgewählt${vglHinweis ? `<span class="klein" role="status">${vglHinweis}</span>` : ''}</span><button class="btn" data-a="vergleichen" ${vergleich.length < 2 ? 'disabled' : ''}>${vergleich.length < 2 ? 'Mind. 2 wählen' : 'Vergleichen'}</button></div>` : ''}`;
 }
 let ergebnisLimit = 30;
 function filterAnzahl(f) {
@@ -329,7 +340,7 @@ function vVergleich() {
       }));
     }),
   ];
-  return `${kopf('Vergleich', 'zum-ergebnis')}<h1 tabindex="-1">Vergleich</h1><p class="leise" style="margin:6px 0 16px">✓ = beste Übereinstimmung mit deinen Antworten.</p>
+  return `${kopf('zum-ergebnis', 'Ranking')}<h1 tabindex="-1">Vergleich</h1><p class="leise" style="margin:6px 0 16px">✓ = beste Übereinstimmung mit deinen Antworten.</p>
     <div class="vgl">${kopfzeile}${rows.join('')}</div>`;
 }
 
@@ -352,7 +363,13 @@ const AKTIONEN = {
   'zum-filter': () => go('filter'),
   'semester': v => { if (geteilt) geteilt.semester = v; else S.semester = v; render(); },
   'setup-weiter': () => { S.idx = 0; frageVorbereiten(); go('frage'); },
-  'antwort': v => { S.antworten[D.fragen[S.idx].id] = { wert: +v, wichtig: wichtigTmp }; naechsteFrage(); },
+  'antwort': (v, el) => {
+    if (wechselt) return;
+    wechselt = true;
+    S.antworten[D.fragen[S.idx].id] = { wert: +v, wichtig: wichtigTmp };
+    app.querySelectorAll('.antwort').forEach(b => b.setAttribute('aria-pressed', b === el));
+    setTimeout(() => { wechselt = false; naechsteFrage(); }, 180); // kurz die Auswahl zeigen, dann weiter
+  },
   'wichtig': () => {
     wichtigTmp = !wichtigTmp;
     const a = S.antworten[D.fragen[S.idx].id];
@@ -379,8 +396,9 @@ const AKTIONEN = {
   'details': v => { offen.has(v) ? offen.delete(v) : offen.add(v); render(); },
   'vgl': v => {
     if (vergleich.includes(v)) vergleich = vergleich.filter(x => x !== v);
-    else if (vergleich.length >= 3) return toast('Höchstens 3 Unis gleichzeitig vergleichen.');
+    else if (vergleich.length >= 3) { vglHinweis = 'Höchstens 3 – entferne zuerst eine.'; return render(); }
     else vergleich = [...vergleich, v];
+    vglHinweis = '';
     render();
   },
   'vergleichen': () => go('vergleich'),
@@ -394,7 +412,7 @@ const AKTIONEN = {
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-a]');
   if (!t || t.disabled) return;
-  AKTIONEN[t.dataset.a]?.(t.dataset.v);
+  AKTIONEN[t.dataset.a]?.(t.dataset.v, t);
 });
 document.addEventListener('change', e => {
   const k = e.target.dataset?.i;
@@ -402,7 +420,8 @@ document.addEventListener('change', e => {
   if (k === 'gpa') {
     const n = parseFloat(e.target.value.replace(',', '.'));
     S.gpa = n >= 1 && n <= 5 ? n : null;
-    if (e.target.value && !S.gpa) toast('Bitte einen Schnitt zwischen 1,0 und 5,0 eingeben.');
+    gpaRoh = e.target.value;
+    gpaFehler = !!gpaRoh.trim() && !S.gpa;
   } else {
     zustand().filter[k] = e.target.checked;
   }
