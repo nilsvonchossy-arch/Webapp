@@ -64,29 +64,46 @@ export function plaetze(uni, semester) {
   return { anzahl: n, text: `${pl(p.plaetze_ws2728)} WS 27/28 · ${p.plaetze_ss26} SoSe 26` };
 }
 
-// Vorläufig (noch zu klären): Einstufung des Notenschnitts nach den Angaben der WU-Platzliste.
-// WU-Empfehlung: 50 % eigener GPA + 50 % bestmögliche Interviewnote (1) mit dem empfohlenen Mindestscore vergleichen.
-export function gpaStatus(uni, gpa) {
+// Interview-Rechner. Die WU bildet den Gesamtscore aus 50 % Notenschnitt und 50 % Interview (kleiner = besser)
+// und nennt pro Uni den empfohlenen Mindest-Gesamtscore aus früheren Vergaben.
+// Annahme: Die vier Interviewstufen entsprechen den Noten 1–4 (Outstanding = 1 … nicht erfüllt = 4).
+export const INTERVIEW = [
+  { wert: 1, name: 'Outstanding' },
+  { wert: 2, name: 'Good' },
+  { wert: 3, name: 'Fair' },
+];
+const fmt = x => String(Math.round(x * 100) / 100).replace('.', ',');
+
+// Welche Interviewnote reicht bei diesem Schnitt für diese Uni? null ohne Schnitt oder ohne Platzliste.
+export function interviewBedarf(uni, gpa) {
   const p = uni.platzliste;
   if (!gpa || !p) return null;
-  const fmt = x => (Math.round(x * 100) / 100).toFixed(2).replace(/0$/, '').replace('.', ',');
-  const score = 0.5 * gpa + 0.5;
   if (p.gpa_anforderung_partner && gpa > p.gpa_anforderung_partner)
-    return { stufe: 'ko', text: `Partner verlangt ≤ ${fmt(p.gpa_anforderung_partner)}`,
-      erklaerung: `Die Partneruni verlangt einen Schnitt von höchstens ${fmt(p.gpa_anforderung_partner)}. Laut WU wird eine Bewerbung mit schlechterem Schnitt nicht berücksichtigt.` };
-  if (!p.empf_min_gesamtscore && !p.empf_min_gpa)
-    return { stufe: 'unbekannt', text: 'Keine Vergabedaten', erklaerung: 'Für diese Uni gibt es noch keine Statistik aus früheren Vergaben.' };
-  if (p.empf_min_gesamtscore && score > p.empf_min_gesamtscore)
-    return { stufe: 'unrealistisch', text: 'Schnitt unrealistisch',
-      erklaerung: `Selbst mit der besten Interviewnote kommst du auf höchstens ${fmt(score)}; die WU empfiehlt mindestens ${fmt(p.empf_min_gesamtscore)} (je kleiner, desto besser).` };
-  if (p.empf_min_gpa && gpa > p.empf_min_gpa)
-    return { stufe: 'ambitioniert', text: 'Schnitt ambitioniert',
-      erklaerung: `Dein Schnitt liegt über dem empfohlenen Mindest-GPA von ${fmt(p.empf_min_gpa)} – das Interview müsste sehr gut laufen.` };
-  return { stufe: 'realistisch', text: 'Schnitt passt', erklaerung: 'Dein Schnitt liegt im Bereich früherer Vergaben.' };
+    return { stufe: 'ko', text: `Partner verlangt Schnitt ≤ ${fmt(p.gpa_anforderung_partner)}`,
+      erklaerung: `Die Partneruni verlangt einen Schnitt von höchstens ${fmt(p.gpa_anforderung_partner)}. Laut WU wird eine Bewerbung mit schlechterem Schnitt nicht berücksichtigt – egal wie gut das Interview läuft.` };
+  if (!p.empf_min_gesamtscore)
+    return { stufe: 'unbekannt', text: 'Keine Vergabedaten',
+      erklaerung: 'Für diese Uni gibt es noch keine Statistik aus früheren Vergaben (z. B. neuer Partner).' };
+  const grenze = 2 * p.empf_min_gesamtscore - gpa; // schlechteste Interviewnote, die noch reicht
+  const reicht = [...INTERVIEW].reverse().find(i => i.wert <= grenze + 1e-9);
+  const rechnung = `Empfohlener Mindest-Gesamtscore: ${fmt(p.empf_min_gesamtscore)}. Mit deinem Schnitt ${fmt(gpa)} darf das Interview höchstens 2 × ${fmt(p.empf_min_gesamtscore)} − ${fmt(gpa)} = ${fmt(grenze)} ergeben.`;
+  const gpaHinweis = p.empf_min_gpa && gpa > p.empf_min_gpa ? ` Der schwächste bisher erfolgreiche Schnitt lag bei ${fmt(p.empf_min_gpa)}.` : '';
+  if (!reicht)
+    return { stufe: 'unerreichbar', grenze, text: 'Kaum erreichbar',
+      erklaerung: `${rechnung} Das ist besser als „Outstanding“ (1) – laut WU-Empfehlung lohnt die Bewerbung kaum.${gpaHinweis}` };
+  return { stufe: reicht.name.toLowerCase(), noetig: reicht.wert, grenze,
+    text: reicht.wert === 1 ? 'Interview „Outstanding“ nötig' : `Interview „${reicht.name}“ reicht`,
+    erklaerung: `${rechnung} Das entspricht mindestens „${reicht.name}“.${gpaHinweis}` };
+}
+
+// Filter „Welches Interview traust du dir zu?“ (0 = alle zeigen, sonst 1–3)
+function interviewPasst(b, max) {
+  if (!max || !b || b.stufe === 'unbekannt') return true;
+  return b.noetig != null && b.noetig >= max;
 }
 
 // K.O.-Filter. f = { laender: [...], laenderModus: 'aus'|'nur', programm: 'alle'|'europa'|'uebersee',
-//                    nurEnglisch, nurMitPlaetzen, gpa, gpaAusblenden, semester }
+//                    nurEnglisch, nurMitPlaetzen, gpa, interviewMax, semester }
 export function filtere(unis, staedte, f) {
   return unis.filter(u => {
     if (u.status !== 'aktiv') return false;
@@ -99,10 +116,7 @@ export function filtere(unis, staedte, f) {
     if (f.programm === 'uebersee' && u.region === 'Europa') return false;
     if (f.nurEnglisch && (u.werte?.englisch_kurse?.wert ?? 0) < 3) return false;
     if (f.nurMitPlaetzen && !plaetze(u, f.semester).anzahl) return false;
-    if (f.gpaAusblenden) {
-      const g = gpaStatus(u, f.gpa);
-      if (g && (g.stufe === 'ko' || g.stufe === 'unrealistisch')) return false;
-    }
+    if (f.gpa && !interviewPasst(interviewBedarf(u, f.gpa), f.interviewMax)) return false;
     return true;
   });
 }

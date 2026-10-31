@@ -2,11 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bewerte, filtere, gpaStatus, rangliste, kodiere, dekodiere, plaetze } from '../matching.js';
+import { bewerte, filtere, interviewBedarf, rangliste, kodiere, dekodiere, plaetze } from '../matching.js';
 
 const lade = f => JSON.parse(readFileSync(new URL(`../daten/${f}`, import.meta.url), 'utf8'));
 const { unis } = lade('unis.json'), { staedte } = lade('staedte.json'), { fragen } = lade('fragen.json');
-const FILTER = { laender: [], laenderModus: 'aus', programm: 'alle', nurEnglisch: false, nurMitPlaetzen: false, gpaAusblenden: false, semester: 'offen' };
+const FILTER = { laender: [], laenderModus: 'aus', programm: 'alle', nurEnglisch: false, nurMitPlaetzen: false, interviewMax: 0, semester: 'offen' };
 
 test('Datendateien sind vollständig', () => {
   const ids = new Set();
@@ -57,14 +57,20 @@ test('Filter: Länder-Modi, Europa/Übersee, gesperrte Partner', () => {
   assert.ok(filtere(unis, staedte, { ...FILTER, nurMitPlaetzen: true, semester: 'ws' }).every(u => plaetze(u, 'ws').anzahl > 0));
 });
 
-test('Notenschnitt (vorläufig): Partner-Anforderung und WU-Formel', () => {
+test('Interview-Rechner: benötigte Interviewnote = 2 × Mindestscore − Schnitt', () => {
   const u = { platzliste: { gpa_anforderung_partner: 2, empf_min_gesamtscore: 1.5, empf_min_gpa: 1.75 } };
-  assert.equal(gpaStatus(u, 2.3).stufe, 'ko');
-  assert.equal(gpaStatus(u, 1.9).stufe, 'ambitioniert');   // 0,5*1,9+0,5 = 1,45 ≤ 1,5
-  assert.equal(gpaStatus({ platzliste: { empf_min_gesamtscore: 1.25 } }, 1.9).stufe, 'unrealistisch');
-  assert.equal(gpaStatus(u, 1.5).stufe, 'realistisch');
-  assert.equal(gpaStatus(u, null), null);
-  assert.equal(gpaStatus({ platzliste: { plaetze_ws2728: 1 } }, 1.5).stufe, 'unbekannt');
+  assert.equal(interviewBedarf(u, 2.3).stufe, 'ko');            // Partner verlangt ≤ 2,0
+  assert.equal(interviewBedarf(u, 1.8).stufe, 'outstanding');   // 3 − 1,8 = 1,2
+  assert.equal(interviewBedarf(u, 1.0).stufe, 'good');          // 3 − 1,0 = 2,0
+  const leicht = { platzliste: { empf_min_gesamtscore: 2.5 } };
+  assert.equal(interviewBedarf(leicht, 1.9).stufe, 'fair');     // 5 − 1,9 = 3,1
+  assert.equal(interviewBedarf({ platzliste: { empf_min_gesamtscore: 1 } }, 1.5).stufe, 'unerreichbar'); // 0,5
+  assert.equal(interviewBedarf({ platzliste: { plaetze_ws2728: 1 } }, 1.5).stufe, 'unbekannt');
+  assert.equal(interviewBedarf(u, null), null);
+  // Filter: wer sich „Good“ zutraut, sieht keine Unis, die „Outstanding“ brauchen
+  const unisT = [{ ...u, id: 'a', status: 'aktiv' }, { ...leicht, id: 'b', status: 'aktiv' }];
+  assert.deepEqual(filtere(unisT, {}, { ...FILTER, gpa: 1.8, interviewMax: 2 }).map(x => x.id), ['b']);
+  assert.equal(filtere(unisT, {}, { ...FILTER, gpa: 1.8, interviewMax: 0 }).length, 2);
 });
 
 test('Teilen-Link überlebt Umlaute', () => {

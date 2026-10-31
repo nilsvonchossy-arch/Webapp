@@ -1,4 +1,4 @@
-import { ANTWORTEN, bewerte, wertFuer, plaetze, gpaStatus, filtere, rangliste, kodiere, dekodiere } from './matching.js';
+import { ANTWORTEN, INTERVIEW, bewerte, wertFuer, plaetze, interviewBedarf, filtere, rangliste, kodiere, dekodiere } from './matching.js';
 
 const SPEICHER = 'auslandsuni-finder-v1';
 const app = document.getElementById('app');
@@ -13,7 +13,7 @@ let vglHinweis = '', gpaFehler = false, gpaRoh = '', wechselt = false;
 
 function neuerZustand() {
   return { antworten: {}, semester: 'offen', gpa: null, idx: 0,
-    filter: { laender: [], laenderModus: 'aus', programm: 'alle', nurEnglisch: false, nurMitPlaetzen: false, gpaAusblenden: false } };
+    filter: { laender: [], laenderModus: 'aus', programm: 'alle', nurEnglisch: false, nurMitPlaetzen: false, interviewMax: 0 } };
 }
 function laden() {
   try { const s = JSON.parse(localStorage.getItem(SPEICHER)); return s && s.antworten ? { ...neuerZustand(), ...s } : null; } catch { return null; }
@@ -111,7 +111,7 @@ function vSetup() {
     </div>
     <div class="gruppe">
       <h3><label for="gpa">Dein Notenschnitt (optional)</label></h3>
-      <p class="leise">WU-Skala, z. B. 1,8. Damit markieren wir Unis, deren Anforderungen schwer erreichbar sind. Der Schnitt bleibt auf deinem Gerät und wird nicht mitgeteilt. <em>Vorläufige Logik.</em></p>
+      <p class="leise">WU-Skala, z. B. 1,8. Damit zeigen wir dir pro Uni, welches Interview-Ergebnis du bräuchtest – das Interview kommt ja erst nach der Bewerbung. Du kannst ihn auch später im Ranking eingeben. Er bleibt auf deinem Gerät und wird nie geteilt.</p>
       ${gpaFeld('gpa')}
     </div>
   </div>
@@ -163,7 +163,7 @@ function laenderNachRegion() {
 
 function vFilter() {
   const z = zustand(), f = z.filter;
-  const anzahl = filtere(D.unis, D.staedte, { ...f, semester: z.semester, gpa: S.gpa, gpaAusblenden: f.gpaAusblenden && !!S.gpa }).length;
+  const anzahl = filtere(D.unis, D.staedte, { ...f, semester: z.semester, gpa: S.gpa }).length;
   const regionen = laenderNachRegion().map(([r, laender]) => {
     const alle = laender.every(l => f.laender.includes(l));
     return `<div class="region"><div class="region-kopf"><h3>${esc(r)}</h3>
@@ -183,10 +183,12 @@ function vFilter() {
       ${schalter('nurEnglisch', 'Nur Unis mit genug englischen Kursen', 'Englisches Kursangebot mind. 3 von 5 (meist geschätzt)')}
       ${schalter('nurMitPlaetzen', 'Nur Unis mit Plätzen im gewählten Semester')}
     </div>
-    <div class="gruppe"><h3><label for="gpa2">Notenschnitt</label> <span class="pill">vorläufig</span></h3>
-      <p class="leise">Vergleich mit der GPA-Anforderung der Partneruni und den WU-Empfehlungen aus früheren Vergaben.</p>
+    <div class="gruppe"><h3><label for="gpa2">Notenschnitt</label></h3>
+      <p class="leise">Für den Interview-Rechner. Bleibt auf deinem Gerät.</p>
       ${gpaFeld('gpa2')}
-      ${schalter('gpaAusblenden', 'Unerreichbare ausblenden', 'Partner-Anforderung nicht erfüllt oder laut WU-Formel unrealistisch')}
+      <h3 style="margin-top:16px">Welches Interview traust du dir zu?</h3>
+      <p class="leise">${S.gpa ? 'Blendet Unis aus, für die du ein besseres Interview bräuchtest, und Unis, deren GPA-Anforderung du nicht erfüllst.' : 'Gib zuerst deinen Notenschnitt ein.'}</p>
+      ${segment('interviewMax', String(f.interviewMax || 0), [['0', 'Alle'], ...INTERVIEW.map(i => [String(i.wert), i.name])], 'Interview-Erwartung')}
     </div>
     <div class="gruppe"><h3>Länder</h3>
       <p class="leise">${f.laenderModus === 'aus' ? 'Markierte Länder werden ausgeschlossen.' : 'Nur markierte Länder werden angezeigt.'}</p>
@@ -260,8 +262,8 @@ function karte(e, rang) {
   const { uni: u, stadt } = e;
   const z = zustand();
   const p = plaetze(u, z.semester);
-  const g = gpaStatus(u, S.gpa);
-  const gk = g ? { ko: 'bad', unrealistisch: 'bad', ambitioniert: 'warn', realistisch: 'ok', unbekannt: '' }[g.stufe] : '';
+  const g = interviewBedarf(u, S.gpa);
+  const gk = g ? BEDARF_KLASSE[g.stufe] : '';
   const istOffen = offen.has(u.id), imVgl = vergleich.includes(u.id);
   return `<li class="pass"><div class="pass-oben">
     <div class="pass-haupt">
@@ -284,8 +286,9 @@ function karte(e, rang) {
     ${gruende(e.details, stadt)}
     ${u.campus_hinweis ? `<p class="klein" style="margin-top:12px">Campus: ${esc(u.campus_hinweis)}</p>` : ''}
     <h4>Alle Kategorien</h4>${kategorien(u, stadt, e.details)}
-    <div class="kat"><span class="name">Förderung</span><span>${punkte(u.werte.foerderung.wert)}</span><span class="info">${esc(u.werte.foerderung.info || '')}</span>${quelle(u.werte.foerderung)}</div>
-    <h4>Plätze &amp; Notenschnitt</h4>${g ? `<p class="notiz"><span class="badge ${gk}">${esc(g.text)}</span> ${esc(g.erklaerung)} <span class="pill">vorläufig</span></p>` : ''}${platzTabelle(u)}
+    <h4>Plätze &amp; Interview</h4>${g ? `<p class="notiz"><span class="badge ${gk}">${esc(g.text)}</span> ${esc(g.erklaerung)}</p>
+      <p class="klein" style="margin-bottom:8px">Annahme: Outstanding = 1, Good = 2, Fair = 3. Die WU hebt alle Schnitte vor der Vergabe etwas an (Upscaling, Beispiel der WU: 1,90 → 1,55) – deine Chancen sind also eher etwas besser als hier gerechnet.</p>`
+      : (geteilt || S.gpa ? '' : '<p class="leise" style="margin-bottom:8px">Gib oben im Ranking deinen Notenschnitt ein, dann steht hier, welches Interview du bräuchtest.</p>')}${platzTabelle(u)}
     ${u.programm_hinweis ? `<p class="klein" style="margin-top:8px">${esc(u.programm_hinweis)}</p>` : ''}
     ${u.hinweise ? `<h4>Hinweise aus der Recherche</h4><ul class="passt">${u.hinweise.map(h => `<li><span class="zeichen">·</span><span>${esc(h)}</span></li>`).join('')}</ul>` : ''}
     <p class="klein" style="margin-top:12px"><a href="https://exchangereports.wu.ac.at/en/pub/reports" target="_blank" rel="noopener">Erfahrungsberichte auf exchangereports.wu.ac.at</a></p>
@@ -295,7 +298,8 @@ function karte(e, rang) {
 
 function vErgebnis() {
   const z = zustand();
-  const liste = rangliste(D.unis, D.staedte, D.fragen, z.antworten, { ...z.filter, semester: z.semester, gpa: S.gpa, gpaAusblenden: z.filter.gpaAusblenden && !!S.gpa });
+  const fl = { ...z.filter, semester: z.semester, gpa: S.gpa };
+  const liste = rangliste(D.unis, D.staedte, D.fragen, z.antworten, fl);
   const beantwortet = Object.values(z.antworten).filter(a => a && a.wert != null && (!Array.isArray(a.wert) || a.wert.length)).length;
   const sichtbar = liste.slice(0, ergebnisLimit);
   return `${geteilt ? `<div class="banner"><b>Geteiltes Ranking</b><p class="leise">Du siehst das Ergebnis von jemand anderem. Deine eigenen Antworten bleiben unverändert.</p>
@@ -308,6 +312,7 @@ function vErgebnis() {
       <button class="btn btn-sekundaer" data-a="zum-filter">${ICON.filter}Filter${filterAnzahl(z.filter) ? ` (${filterAnzahl(z.filter)})` : ''}</button>
       ${geteilt ? '' : '<button class="btn btn-sekundaer" data-a="antworten-aendern">Antworten ändern</button>'}
     </div>
+    ${interviewBox(fl)}
     ${beantwortet ? '' : `<div class="hinweis-box">Noch keine Frage beantwortet – das Ranking ist deshalb alphabetisch.${geteilt ? '' : '<button class="btn btn-primaer" data-a="antworten-aendern">Interview starten</button>'}</div>`}
     ${liste.length ? `<ol class="liste">${sichtbar.map((e, i) => karte(e, i + 1)).join('')}</ol>` : '<div class="hinweis-box">Keine Uni erfüllt alle Filter.<button class="btn btn-sekundaer" data-a="zum-filter">Filter anpassen</button></div>'}
     ${liste.length > sichtbar.length ? `<button class="btn btn-sekundaer abstand" data-a="mehr">Weitere ${Math.min(30, liste.length - sichtbar.length)} anzeigen</button>` : ''}
@@ -315,7 +320,27 @@ function vErgebnis() {
 }
 let ergebnisLimit = 30;
 function filterAnzahl(f) {
-  return (f.laender.length ? 1 : 0) + (f.programm !== 'alle') + f.nurEnglisch + f.nurMitPlaetzen + (f.gpaAusblenden && !!S.gpa);
+  return (f.laender.length ? 1 : 0) + (f.programm !== 'alle') + f.nurEnglisch + f.nurMitPlaetzen + (!!f.interviewMax && !!S.gpa);
+}
+const BEDARF_KLASSE = { ko: 'bad', unerreichbar: 'bad', outstanding: 'warn', good: 'ok', fair: 'ok', unbekannt: '' };
+
+// Interview-Rechner oben im Ranking: Eingabe des Schnitts oder Übersicht, wie viele Unis welches Interview brauchen
+function interviewBox(fl) {
+  if (!S.gpa) return `<div class="gruppe" style="margin-bottom:16px"><h3><label for="gpa3">Interview-Rechner</label></h3>
+    <p class="leise">Das Interview kommt erst nach der Bewerbung. Gib deinen Notenschnitt ein, dann steht bei jeder Uni, welches Interview-Ergebnis du für sie bräuchtest – so kannst du deine 7 Wünsche gezielt mischen.</p>
+    ${gpaFeld('gpa3')}</div>`;
+  const basis = filtere(D.unis, D.staedte, { ...fl, interviewMax: 0 });
+  const n = {};
+  for (const u of basis) { const b = interviewBedarf(u, S.gpa); if (b) n[b.stufe] = (n[b.stufe] || 0) + 1; }
+  const zeile = (k, text) => n[k] ? `<li class="badge ${BEDARF_KLASSE[k]}">${n[k]} ${text}</li>` : '';
+  return `<div class="gruppe" style="margin-bottom:16px"><h3>Interview-Rechner · Schnitt ${komma(S.gpa)}</h3>
+    <p class="leise">Unis in deinem Ranking nach nötigem Interview-Ergebnis (laut WU-Empfehlung):</p>
+    <ul class="verteilung">
+      ${zeile('fair', 'Fair reicht')}${zeile('good', 'Good reicht')}${zeile('outstanding', 'Outstanding nötig')}
+      ${zeile('unerreichbar', 'kaum erreichbar')}${zeile('ko', 'GPA-Anforderung verfehlt')}${zeile('unbekannt', 'ohne Daten')}
+    </ul>
+    <p class="klein" style="margin-top:10px">Tipp: Die WU vergibt die Plätze nach Gesamtscore der Reihe nach. Nimm unter deine 7 Wünsche auch Unis, für die „Good“ oder „Fair“ reicht.</p>
+    <button class="btn-text links" data-a="zum-filter">Schnitt ändern oder nach Interview filtern</button></div>`;
 }
 
 function vVergleich() {
@@ -330,7 +355,6 @@ function vVergleich() {
   const rows = [
     reihe('Match', eintraege.map(e => `<div class="vgl-zelle ${e.prozent === best(match) ? 'beste' : ''}"><span class="match">${e.prozent ?? '–'}<small>${e.prozent != null ? '%' : ''}</small></span>${e.prozent === best(match) ? ' ✓' : ''}</div>`)),
     reihe('Programm &amp; Plätze', eintraege.map(e => `<div class="vgl-zelle">${esc(e.uni.programm)}<br><span class="klein">${esc(plaetze(e.uni, z.semester).text)}</span></div>`)),
-    reihe('Förderung', eintraege.map(e => `<div class="vgl-zelle">${punkte(e.uni.werte.foerderung.wert)}<br><span class="klein">${esc(kurz(e.uni.werte.foerderung.info))}</span></div>`)),
     ...D.fragen.map(f => {
       const tr = eintraege.map(e => e.details.find(d => d.frage.id === f.id)?.treffer ?? null);
       return reihe(`${esc(f.thema)} <span class="klein">· ${esc(antwortText(f, z.antworten[f.id]))}</span>`, eintraege.map((e, i) => {
@@ -381,6 +405,7 @@ const AKTIONEN = {
   'sprache': v => { auswahlTmp = auswahlTmp.includes(v) ? auswahlTmp.filter(x => x !== v) : [...auswahlTmp, v]; render(); },
   'auswahl-weiter': () => { S.antworten[D.fragen[S.idx].id] = { wert: auswahlTmp, wichtig: wichtigTmp }; naechsteFrage(); },
   'programm': v => { zustand().filter.programm = v; render(); },
+  'interviewMax': v => { zustand().filter.interviewMax = +v; render(); },
   'laenderModus': v => { zustand().filter.laenderModus = v; render(); },
   'land': v => { const f = zustand().filter; f.laender = f.laender.includes(v) ? f.laender.filter(x => x !== v) : [...f.laender, v]; render(); },
   'region': v => {
@@ -432,7 +457,7 @@ async function teilen() {
   const z = zustand();
   const a = {};
   for (const [id, x] of Object.entries(z.antworten)) a[id] = [x.wert, x.wichtig ? 1 : 0];
-  const { gpaAusblenden, ...filter } = z.filter; // Notenschnitt wird nicht geteilt
+  const { interviewMax, ...filter } = z.filter; // Notenschnitt und Interview-Filter werden nicht geteilt
   const url = `${location.origin}${location.pathname}#r=${kodiere({ v: 1, a, s: z.semester, f: filter })}`;
   try {
     if (navigator.share) { await navigator.share({ title: 'Mein Auslandsuni-Ranking', url }); return; }
@@ -451,7 +476,7 @@ function geteiltLesen() {
     const d = dekodiere(m[1]);
     const antworten = {};
     for (const [id, [wert, w]] of Object.entries(d.a || {})) antworten[id] = { wert, wichtig: !!w };
-    return { antworten, semester: d.s || 'offen', filter: { ...neuerZustand().filter, ...d.f, gpaAusblenden: false } };
+    return { antworten, semester: d.s || 'offen', filter: { ...neuerZustand().filter, ...d.f, interviewMax: 0 } };
   } catch { return null; }
 }
 

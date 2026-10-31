@@ -33,6 +33,16 @@ python3 -m http.server 8000
 # http://localhost:8000 öffnen (direktes Öffnen der index.html funktioniert nicht, weil die Daten per fetch geladen werden)
 ```
 
+## Auf dem Handy testen (vor dem Online-Stellen)
+
+Laptop und Handy im selben WLAN:
+
+```bash
+python3 -m http.server 8000 --bind 0.0.0.0
+```
+
+Dann am Handy `http://<IP-des-Laptops>:8000` öffnen. Die IP zeigt macOS unter Systemeinstellungen → WLAN → Details, Windows über `ipconfig`.
+
 ## Tests
 
 ```bash
@@ -49,9 +59,18 @@ Die Tests prüfen die Matching-Logik, die Filter, den Teilen-Link und ob jeder D
 - **Sprachen** (Mehrfachauswahl): 100 %, wenn im Land eine der gewählten Sprachen gesprochen wird, sonst 0 %.
 - „Besonders wichtig“ verdoppelt das Gewicht, übersprungene Fragen zählen nicht.
 - **Match % = Σ (Gewicht × Übereinstimmung) / Σ Gewicht.**
-- Filter (Länder, Europa/Übersee, englische Kurse, Plätze, Notenschnitt) blenden Unis aus und ändern die Prozente nicht.
+- Filter (Länder, Europa/Übersee, englische Kurse, Plätze, Interview) blenden Unis aus und ändern die Prozente nicht.
 
-**Notenschnitt (vorläufig, noch zu klären):** Verglichen wird mit der GPA-Anforderung der Partneruni (K.-o.) und mit der WU-Empfehlung aus der Platzliste: 50 % eigener Schnitt + 50 % bestmögliche Interviewnote (1) gegen den empfohlenen Mindest-Gesamtscore. Die Logik steckt in `gpaStatus()` in `matching.js`.
+### Interview-Rechner
+
+Die WU vergibt die Plätze nach einem Gesamtscore aus 50 % Notenschnitt und 50 % Interview (kleiner = besser). Das Interview findet aber erst nach der Bewerbung statt. Gibt man den eigenen Schnitt ein (am Anfang oder im Ranking), rechnet die App für jede Uni aus, welches Interview-Ergebnis reichen würde:
+
+- Höchste noch ausreichende Interviewnote = **2 × empfohlener Mindest-Gesamtscore − eigener Schnitt** (Mindestscore aus der WU-Platzliste, Statistik früherer Vergaben).
+- Daraus folgt: „Fair reicht“ (≥ 3), „Good reicht“ (≥ 2), „Outstanding nötig“ (≥ 1) oder „kaum erreichbar“ (< 1).
+- Verlangt die Partneruni einen Mindestschnitt, der nicht erfüllt ist, steht dort „Partner verlangt Schnitt ≤ …“. Laut WU wird eine solche Bewerbung nicht berücksichtigt.
+- Oben im Ranking steht eine Übersicht, wie viele Unis welches Interview brauchen. Im Filter lässt sich einstellen, welches Interview man sich zutraut. Unis, die mehr verlangen, werden dann ausgeblendet.
+
+**Annahmen, bitte bei der WU bestätigen:** Die vier Interviewstufen entsprechen den Noten 1–4 (Outstanding = 1, Good = 2, Fair = 3). Gerechnet wird wie in der WU-Empfehlung mit dem aktuellen Schnitt. Das Upscaling der WU (Beispiel: 1,90 → 1,55) ist nicht eingerechnet, die echten Chancen sind also eher etwas besser. Die Logik steckt in `interviewBedarf()` in `matching.js`.
 
 ## Dateien
 

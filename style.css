@@ -283,6 +283,8 @@ button:active:not(:disabled), .btn:active { opacity: 0.55; }
 .punkte i { width: 0.53em; height: 0.53em; border-radius: 50%; border: 1px solid var(--secondary); display: inline-block; }
 .punkte i.an { background: var(--label); border-color: var(--label); }
 .pill { font-size: var(--t-cap); padding: 0 6px; border-radius: 6px; border: 1px dashed var(--secondary); color: var(--secondary); margin-left: 6px; white-space: nowrap; font-weight: 500; }
+.verteilung { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.btn-text.links { padding-left: 0; text-align: left; }
 .tabelle { width: 100%; border-collapse: collapse; font-size: var(--t-sub); }
 .tabelle td { padding: 6px 0; border-top: 1px solid var(--separator); vertical-align: top; }
 .tabelle td:last-child { text-align: right; font-variant-numeric: tabular-nums; padding-left: 12px; white-space: nowrap; }
