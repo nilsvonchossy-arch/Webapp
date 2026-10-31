@@ -8,6 +8,7 @@ Inoffizieller „Wahl-O-Mat“ für das Bachelor-Austauschsemester an der WU Wie
 - Was sich gegenüber dem ursprünglichen Recherche-Ordner geändert hat → [AENDERUNGEN.md](AENDERUNGEN.md)
 - Gestaltung nach Apples Human Interface Guidelines (Dynamic Type, Hell/Dunkel, „Kontrast erhöhen“, VoiceOver) → [DESIGN-REVIEW.md](DESIGN-REVIEW.md)
 - Am iPhone über **Teilen → Zum Home-Bildschirm** wie eine App installierbar
+- Ergebnis über **Herunterladen** als Tabelle speichern (CSV, öffnet sich in Excel, Numbers und Google Sheets)
 
 ## Online stellen (kostenlos)
 
@@ -49,7 +50,7 @@ Dann am Handy `http://<IP-des-Laptops>:8000` öffnen. Die IP zeigt macOS unter S
 node --test
 ```
 
-Die Tests prüfen die Matching-Logik, die Filter, den Teilen-Link und ob jeder Datenwert zwischen 1 und 5 liegt und eine Quelle hat. Auf GitHub laufen sie bei jedem Push automatisch (Reiter **Actions**).
+Die Tests prüfen die Matching-Logik, die Filter, den Interview-Rechner, den Teilen-Link, den CSV-Export und ob jeder Datenwert zwischen 1 und 5 liegt und eine Quelle hat. Auf GitHub laufen sie bei jedem Push automatisch (Reiter **Actions**).
 
 ## Wie das Matching rechnet
 
@@ -77,7 +78,7 @@ Die WU vergibt die Plätze nach einem Gesamtscore aus 50 % Notenschnitt und 50 %
 ```
 index.html, style.css, app.js   Oberfläche
 manifest.webmanifest, icons/    Home-Bildschirm-Icon
-matching.js                     Matching, Filter, Notenschnitt, Teilen-Link (ohne DOM, testbar)
+matching.js                     Matching, Filter, Interview-Rechner, Teilen-Link, CSV-Export (ohne DOM, testbar)
 daten/                          unis.json, staedte.json, fragen.json
 quellen/                        unveränderte Kopie der Partner-CSV aus dem Recherche-Ordner
 test/app.test.mjs               Tests (node --test)

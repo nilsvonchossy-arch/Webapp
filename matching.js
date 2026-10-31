@@ -138,3 +138,27 @@ export function dekodiere(str) {
   const s = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
   return JSON.parse(new TextDecoder().decode(Uint8Array.from(s, c => c.charCodeAt(0))));
 }
+
+// Stärken und Schwächen einer Uni für die Begründung (je höchstens 3)
+export function staerken(details) {
+  const zaehlt = details.filter(d => d.gewicht > 0);
+  return {
+    gut: [...zaehlt].sort((a, b) => b.treffer * b.gewicht - a.treffer * a.gewicht).filter(d => d.treffer >= 0.75).slice(0, 3),
+    schlecht: [...zaehlt].sort((a, b) => a.treffer - b.treffer || b.gewicht - a.gewicht).filter(d => d.treffer <= 0.5).slice(0, 3),
+  };
+}
+
+// Ranking als CSV für Excel/Numbers (Semikolon, deutsches Dezimalkomma)
+export function alsCsv(liste, gpa, semester) {
+  const zelle = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const kurz = d => d.frage.thema;
+  const kopf = ['Rang', 'Universität', 'Stadt', 'Land', 'Region', 'Match %', 'Programm', 'Plätze',
+    gpa ? `Interview nötig (Schnitt ${String(gpa).replace('.', ',')})` : 'Interview nötig', 'Passt gut', 'Passt weniger', 'Entfernung km'];
+  const zeilen = liste.map((e, i) => {
+    const { gut, schlecht } = staerken(e.details);
+    return [i + 1, e.uni.name, e.stadt.name, e.uni.land, e.uni.region, e.prozent ?? '', e.uni.programm,
+      plaetze(e.uni, semester).text, interviewBedarf(e.uni, gpa)?.text ?? (gpa ? 'keine Platzliste' : 'Schnitt nicht angegeben'),
+      gut.map(kurz).join(', '), schlecht.map(kurz).join(', '), e.stadt.entfernung_km];
+  });
+  return [kopf, ...zeilen].map(z => z.map(zelle).join(';')).join('\r\n');
+}

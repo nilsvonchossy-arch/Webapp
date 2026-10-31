@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bewerte, filtere, interviewBedarf, rangliste, kodiere, dekodiere, plaetze } from '../matching.js';
+import { bewerte, filtere, interviewBedarf, rangliste, alsCsv, kodiere, dekodiere, plaetze } from '../matching.js';
 
 const lade = f => JSON.parse(readFileSync(new URL(`../daten/${f}`, import.meta.url), 'utf8'));
 const { unis } = lade('unis.json'), { staedte } = lade('staedte.json'), { fragen } = lade('fragen.json');
@@ -83,4 +83,15 @@ test('Rangliste ist sortiert und liefert Prozentwerte', () => {
   const r = rangliste(unis, staedte, fragen, antworten, FILTER);
   assert.ok(r.length > 150);
   for (let i = 1; i < r.length; i++) assert.ok(r[i - 1].prozent >= r[i].prozent);
+});
+
+test('Download: CSV mit Kopfzeile, einer Zeile pro Uni und sauberem Quoting', () => {
+  const r = rangliste(unis, staedte, fragen, { nachtleben: { wert: 5 } }, FILTER);
+  const csv = alsCsv(r, 1.8, 'ws');
+  const zeilen = csv.split('\r\n');
+  assert.equal(zeilen.length, r.length + 1);
+  assert.match(zeilen[0], /^"Rang";"Universität";/);
+  assert.match(zeilen[0], /Interview nötig \(Schnitt 1,8\)/);
+  assert.ok(zeilen[1].startsWith('"1";'));
+  assert.equal(alsCsv([{ ...r[0], uni: { ...r[0].uni, name: 'A "B"' } }], null, 'ws').split('\r\n')[1].split(';')[1], '"A ""B"""');
 });

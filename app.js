@@ -1,4 +1,4 @@
-import { ANTWORTEN, INTERVIEW, bewerte, wertFuer, plaetze, interviewBedarf, filtere, rangliste, kodiere, dekodiere } from './matching.js';
+import { ANTWORTEN, INTERVIEW, bewerte, wertFuer, plaetze, interviewBedarf, filtere, rangliste, staerken, alsCsv, kodiere, dekodiere } from './matching.js';
 
 const SPEICHER = 'auslandsuni-finder-v1';
 const app = document.getElementById('app');
@@ -26,6 +26,7 @@ const tausend = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 const kurz = s => String(s || '').split(' (')[0].split(', Großraum')[0];
 const ICON = {
   zurueck: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  laden: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M8 11l4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   teilen: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M7 11H5v10h14V11h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   filter: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   chevron: '<svg class="icon chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -215,14 +216,12 @@ function quelle(b) {
 }
 
 function gruende(details, stadt) {
-  const zaehlt = details.filter(d => d.gewicht > 0);
   const satz = d => {
     const b = d.bewertung;
     const was = d.frage.typ === 'auswahl' ? `Landessprache ${b.info}` : (b.info || `${komma(b.wert)} von 5`);
     return `<b>${esc(d.frage.thema)}:</b> ${esc(was)}${b.geschaetzt ? '<span class="pill">geschätzt</span>' : ''}`;
   };
-  const gut = [...zaehlt].sort((a, b) => b.treffer * b.gewicht - a.treffer * a.gewicht).filter(d => d.treffer >= 0.75).slice(0, 3);
-  const schlecht = [...zaehlt].sort((a, b) => a.treffer - b.treffer || b.gewicht - a.gewicht).filter(d => d.treffer <= 0.5).slice(0, 3);
+  const { gut, schlecht } = staerken(details);
   return `<h4>Warum sie passt</h4>${gut.length ? `<ul class="passt">${gut.map(d => `<li><span class="zeichen plus">+</span><span>${satz(d)}</span></li>`).join('')}</ul>` : '<p class="leise">Keine klare Stärke für deine Antworten.</p>'}
     <h4>Was weniger passt</h4>${schlecht.length ? `<ul class="passt">${schlecht.map(d => `<li><span class="zeichen minus">−</span><span>${satz(d)}</span></li>`).join('')}</ul>` : '<p class="leise">Keine deutliche Schwäche.</p>'}`;
 }
@@ -309,6 +308,7 @@ function vErgebnis() {
     <div class="ergebnis-kopf"><div><h1 tabindex="-1">${geteilt ? 'Geteiltes Ranking' : 'Dein Ranking'}</h1><p class="leise">${liste.length} Unis · ${beantwortet} von ${D.fragen.length} Fragen beantwortet</p></div></div>
     <div class="leiste">
       <button class="btn btn-sekundaer" data-a="teilen">${ICON.teilen}Teilen</button>
+      ${liste.length ? `<button class="btn btn-sekundaer" data-a="herunterladen">${ICON.laden}Herunterladen</button>` : ''}
       <button class="btn btn-sekundaer" data-a="zum-filter">${ICON.filter}Filter${filterAnzahl(z.filter) ? ` (${filterAnzahl(z.filter)})` : ''}</button>
       ${geteilt ? '' : '<button class="btn btn-sekundaer" data-a="antworten-aendern">Antworten ändern</button>'}
     </div>
@@ -430,6 +430,17 @@ const AKTIONEN = {
   'mehr': () => { ergebnisLimit += 30; render(); },
   'antworten-aendern': () => { S.idx = 0; frageVorbereiten(); go('frage'); },
   'teilen': teilen,
+  'herunterladen': () => {
+    const z = zustand();
+    const liste = rangliste(D.unis, D.staedte, D.fragen, z.antworten, { ...z.filter, semester: z.semester, gpa: S.gpa });
+    const datei = new Blob(['\uFEFF' + alsCsv(liste, S.gpa, z.semester)], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(datei);
+    a.download = `auslandsuni-ranking-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(`Ranking mit ${liste.length} Unis gespeichert – öffnet sich in Excel, Numbers oder Google Sheets.`);
+  },
   'geteilt-eigenes': () => { geteilt = null; S.idx = 0; go('setup'); },
   'geteilt-zu': () => { geteilt = null; go('ergebnis', true); },
 };
