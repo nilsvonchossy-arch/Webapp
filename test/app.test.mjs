@@ -95,3 +95,25 @@ test('Download: CSV mit Kopfzeile, einer Zeile pro Uni und sauberem Quoting', ()
   assert.ok(zeilen[1].startsWith('"1";'));
   assert.equal(alsCsv([{ ...r[0], uni: { ...r[0].uni, name: 'A "B"' } }], null, 'ws').split('\r\n')[1].split(';')[1], '"A ""B"""');
 });
+
+test('Wrapped: PDF-Aufbau stimmt (Kopf, Seiten, xref-Offsets)', async () => {
+  const { pdfAusJpegs } = await import('../wrapped.js');
+  const jpeg = { breite: 4, hoehe: 4, daten: new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]) };
+  const pdf = pdfAusJpegs([jpeg, jpeg]);
+  const text = new TextDecoder('latin1').decode(pdf);
+  assert.ok(text.startsWith('%PDF-1.4'));
+  assert.ok(text.trimEnd().endsWith('%%EOF'));
+  assert.match(text, /\/Count 2/);
+  const xref = text.slice(text.lastIndexOf('xref\n0 '));
+  const offsets = [...xref.matchAll(/^(\d{10}) 00000 n $/gm)].map(m => +m[1]);
+  assert.equal(offsets.length, 3 + 2 * 3);
+  offsets.forEach((o, i) => assert.ok(text.startsWith(`${i + 1} 0 obj`, o), `Objekt ${i + 1} an falscher Stelle`));
+  assert.equal(+text.match(/startxref\n(\d+)/)[1], text.lastIndexOf('xref\n0 '));
+});
+
+test('Wrapped: Reise-Typ aus den Antworten', async () => {
+  const { reiseTyp } = await import('../wrapped.js');
+  assert.equal(reiseTyp({ stadtgroesse: { wert: 5 }, nachtleben: { wert: 5, wichtig: true } }).name, 'Großstadt-Nachteule');
+  assert.equal(reiseTyp({ prestige: { wert: 5 }, karriere: { wert: 4 } }).name, 'Karriere-Jetsetter:in');
+  assert.equal(reiseTyp({}).name, 'Allrounder:in');
+});

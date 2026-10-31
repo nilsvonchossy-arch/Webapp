@@ -8,7 +8,8 @@ Inoffizieller „Wahl-O-Mat“ für das Bachelor-Austauschsemester an der WU Wie
 - Was sich gegenüber dem ursprünglichen Recherche-Ordner geändert hat → [AENDERUNGEN.md](AENDERUNGEN.md)
 - Gestaltung nach Apples Human Interface Guidelines (Dynamic Type, Hell/Dunkel, „Kontrast erhöhen“, VoiceOver) → [DESIGN-REVIEW.md](DESIGN-REVIEW.md)
 - Am iPhone über **Teilen → Zum Home-Bildschirm** wie eine App installierbar
-- Ergebnis über **Herunterladen** als Tabelle speichern (CSV, öffnet sich in Excel, Numbers und Google Sheets)
+- **Wrapped erstellen:** deine Top 7 als Story-Bild (9:16) mit Foto der Stadt deiner Nr. 1, Reise-Typ und Entfernungsgrafik, dazu ein zweiseitiges PDF mit dem kompletten Ranking – direkt per WhatsApp teilbar
+- Komplettes Ranking zusätzlich als Tabelle (CSV) für Excel, Numbers und Google Sheets
 
 ## Online stellen (kostenlos)
 
@@ -77,11 +78,14 @@ Die WU vergibt die Plätze nach einem Gesamtscore aus 50 % Notenschnitt und 50 %
 
 ```
 index.html, style.css, app.js   Oberfläche
+wrapped.js                      Wrapped-Export: Story-Bild und PDF (Canvas, eigener PDF-Generator)
 manifest.webmanifest, icons/    Home-Bildschirm-Icon
 matching.js                     Matching, Filter, Interview-Rechner, Teilen-Link, CSV-Export (ohne DOM, testbar)
 daten/                          unis.json, staedte.json, fragen.json
 quellen/                        unveränderte Kopie der Partner-CSV aus dem Recherche-Ordner
 test/app.test.mjs               Tests (node --test)
 ```
+
+Stadtfotos: Repräsentativbild der Stadt laut Wikidata (P18) von Wikimedia Commons. Autor und Lizenz werden beim Erstellen des Wrapped abgefragt und unten auf dem Bild genannt.
 
 Inoffizielles Projekt von Studierenden, nicht von der WU Wien. Alle Angaben ohne Gewähr – vor der Bewerbung die offiziellen WU-Seiten prüfen.

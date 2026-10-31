@@ -80,6 +80,20 @@ Am einfachsten einen ähnlichen Eintrag kopieren (von `{` bis `}` samt Komma) un
 - `region`: `Europa`, `Nordamerika`, `Asien`, `Australien/Neuseeland`, `Lateinamerika` oder `Afrika`
 - `status`: `aktiv` oder `gesperrt` (gesperrte Unis blendet die App aus)
 
+## Stadtfoto für das Wrapped
+
+Jede Stadt in `staedte.json` kann ein Feld `bild` haben:
+
+```json
+"bild": {
+  "datei": "Madrid (38624991251).jpg",
+  "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/…/1280px-….jpg",
+  "seite": "https://commons.wikimedia.org/wiki/File:…"
+}
+```
+
+Ein anderes Foto nehmt ihr am besten von Wikimedia Commons (freie Lizenz). Auf der Dateiseite unter „Andere Auflösungen“ den Link mit 1280 px Breite als `url` eintragen, den Dateinamen ohne „File:“ als `datei`. Autor und Lizenz holt die App selbst. Fehlt `bild` oder lädt es nicht, zeigt das Wrapped eine Farbgrafik.
+
 ## Fragen ändern
 
 In `daten/fragen.json` können Text, Hilfetext und Reihenfolge frei geändert werden. `kategorie` muss zu einer Kategorie in den Daten passen. `typ`:

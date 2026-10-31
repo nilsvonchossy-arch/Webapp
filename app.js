@@ -1,3 +1,4 @@
+import { erstelleWrapped } from './wrapped.js';
 import { ANTWORTEN, INTERVIEW, bewerte, wertFuer, plaetze, interviewBedarf, filtere, rangliste, staerken, alsCsv, kodiere, dekodiere } from './matching.js';
 
 const SPEICHER = 'auslandsuni-finder-v1';
@@ -10,6 +11,7 @@ let wichtigTmp = false, auswahlTmp = [];
 const offen = new Set();
 let vergleich = [];
 let vglHinweis = '', gpaFehler = false, gpaRoh = '', wechselt = false;
+let wrapped = null, wrappedLaeuft = false; // fertiges Wrapped { png, pdf, pngUrl, pdfUrl, schluessel }
 
 function neuerZustand() {
   return { antworten: {}, semester: 'offen', gpa: null, idx: 0,
@@ -308,13 +310,15 @@ function vErgebnis() {
     <div class="ergebnis-kopf"><div><h1 tabindex="-1">${geteilt ? 'Geteiltes Ranking' : 'Dein Ranking'}</h1><p class="leise">${liste.length} Unis · ${beantwortet} von ${D.fragen.length} Fragen beantwortet</p></div></div>
     <div class="leiste">
       <button class="btn btn-sekundaer" data-a="teilen">${ICON.teilen}Teilen</button>
-      ${liste.length ? `<button class="btn btn-sekundaer" data-a="herunterladen">${ICON.laden}Herunterladen</button>` : ''}
+      ${liste.length ? `<button class="btn btn-sekundaer" data-a="wrapped" ${wrappedLaeuft ? 'disabled' : ''}>${ICON.stern}${wrappedLaeuft ? 'Wird erstellt …' : 'Wrapped erstellen'}</button>` : ''}
       <button class="btn btn-sekundaer" data-a="zum-filter">${ICON.filter}Filter${filterAnzahl(z.filter) ? ` (${filterAnzahl(z.filter)})` : ''}</button>
       ${geteilt ? '' : '<button class="btn btn-sekundaer" data-a="antworten-aendern">Antworten ändern</button>'}
     </div>
+    ${wrappedKarte(z)}
     ${interviewBox(fl)}
     ${beantwortet ? '' : `<div class="hinweis-box">Noch keine Frage beantwortet – das Ranking ist deshalb alphabetisch.${geteilt ? '' : '<button class="btn btn-primaer" data-a="antworten-aendern">Interview starten</button>'}</div>`}
     ${liste.length ? `<ol class="liste">${sichtbar.map((e, i) => karte(e, i + 1)).join('')}</ol>` : '<div class="hinweis-box">Keine Uni erfüllt alle Filter.<button class="btn btn-sekundaer" data-a="zum-filter">Filter anpassen</button></div>'}
+    ${liste.length ? `<p class="abstand"><button class="btn-text links" data-a="herunterladen">${ICON.laden}Komplettes Ranking als Tabelle (CSV)</button></p>` : ''}
     ${liste.length > sichtbar.length ? `<button class="btn btn-sekundaer abstand" data-a="mehr">Weitere ${Math.min(30, liste.length - sichtbar.length)} anzeigen</button>` : ''}
     ${vergleich.length ? `<div class="vergleich-leiste"><span>${vergleich.length} von 3 ausgewählt${vglHinweis ? `<span class="klein" role="status">${vglHinweis}</span>` : ''}</span><button class="btn" data-a="vergleichen" ${vergleich.length < 2 ? 'disabled' : ''}>${vergleich.length < 2 ? 'Mind. 2 wählen' : 'Vergleichen'}</button></div>` : ''}`;
 }
@@ -322,6 +326,24 @@ let ergebnisLimit = 30;
 function filterAnzahl(f) {
   return (f.laender.length ? 1 : 0) + (f.programm !== 'alle') + f.nurEnglisch + f.nurMitPlaetzen + (!!f.interviewMax && !!S.gpa);
 }
+const wrappedSchluessel = z => JSON.stringify([z.antworten, z.filter, z.semester, S.gpa]);
+function wrappedKarte(z) {
+  if (!wrapped || wrapped.schluessel !== wrappedSchluessel(z)) return '';
+  const dateien = wrappedDateien();
+  const teilbar = !!navigator.canShare?.({ files: dateien });
+  return `<section class="gruppe wrapped" aria-labelledby="wrapped-titel" style="margin-bottom:16px">
+    <div class="wrapped-kopf"><h3 id="wrapped-titel" tabindex="-1">Dein Wrapped ist fertig</h3>
+      <button class="icon-btn" data-a="wrapped-zu" aria-label="Wrapped schließen">✕</button></div>
+    <p class="leise">Seite 1: deine Top 7 als Story. Seite 2: der komplette Rest.</p>
+    <img class="wrapped-bild" src="${wrapped.pngUrl}" alt="Vorschau der Story: deine Top 7 mit Foto der Stadt deiner Nummer 1">
+    <div class="stack">
+      ${teilbar ? `<button class="btn btn-primaer" data-a="wrapped-teilen">${ICON.teilen}Teilen</button>` : ''}
+      <a class="btn ${teilbar ? 'btn-sekundaer' : 'btn-primaer'}" href="${wrapped.pdfUrl}" download="auslandsuni-wrapped.pdf">${ICON.laden}PDF herunterladen (2 Seiten)</a>
+      <a class="btn btn-sekundaer" href="${wrapped.pngUrl}" download="auslandsuni-top7.png">${ICON.laden}Story-Bild speichern</a>
+    </div></section>`;
+}
+const wrappedDateien = () => [new File([wrapped.png], 'auslandsuni-top7.png', { type: 'image/png' }),
+  new File([wrapped.pdf], 'auslandsuni-wrapped.pdf', { type: 'application/pdf' })];
 const BEDARF_KLASSE = { ko: 'bad', unerreichbar: 'bad', outstanding: 'warn', good: 'ok', fair: 'ok', unbekannt: '' };
 
 // Interview-Rechner oben im Ranking: Eingabe des Schnitts oder Übersicht, wie viele Unis welches Interview brauchen
@@ -430,6 +452,30 @@ const AKTIONEN = {
   'mehr': () => { ergebnisLimit += 30; render(); },
   'antworten-aendern': () => { S.idx = 0; frageVorbereiten(); go('frage'); },
   'teilen': teilen,
+  'wrapped': async () => {
+    const z = zustand();
+    const liste = rangliste(D.unis, D.staedte, D.fragen, z.antworten, { ...z.filter, semester: z.semester, gpa: S.gpa });
+    if (!liste.length || wrappedLaeuft) return;
+    wrappedLaeuft = true; render();
+    try {
+      const { png, pdf } = await erstelleWrapped(liste, z.antworten, z.semester);
+      if (wrapped) { URL.revokeObjectURL(wrapped.pngUrl); URL.revokeObjectURL(wrapped.pdfUrl); }
+      wrapped = { png, pdf, pngUrl: URL.createObjectURL(png), pdfUrl: URL.createObjectURL(pdf), schluessel: wrappedSchluessel(z) };
+    } catch (e) {
+      console.error(e);
+      toast('Das Wrapped konnte nicht erstellt werden. Bitte noch einmal versuchen.');
+    }
+    wrappedLaeuft = false; render();
+    const k = document.getElementById('wrapped-titel');
+    if (k) { k.scrollIntoView({ block: 'start', behavior: 'smooth' }); k.focus({ preventScroll: true }); }
+  },
+  'wrapped-zu': () => { wrapped = null; render(); },
+  'wrapped-teilen': async () => {
+    try {
+      await navigator.share({ files: wrappedDateien(), title: 'Meine Top 7 fürs Auslandssemester',
+        text: `Meine Top 7 fürs Auslandssemester – finde deine: ${location.origin}${location.pathname}` });
+    } catch (e) { if (e?.name !== 'AbortError') toast('Teilen hat nicht geklappt – lade das PDF herunter und schick es direkt.'); }
+  },
   'herunterladen': () => {
     const z = zustand();
     const liste = rangliste(D.unis, D.staedte, D.fragen, z.antworten, { ...z.filter, semester: z.semester, gpa: S.gpa });

@@ -103,3 +103,7 @@ Alle Bewertungen (Skala 1–5) sind neu, denn der Ordner enthielt keine. Für di
 | prestige | 196 | 53 | THE 2027 / FT 2025 |
 | campus | 196 | 196 | – |
 | englisch_kurse | 196 | 189 | Ordner-CSV (wenige) |
+
+## Stadtfotos
+
+Für das Wrapped hat jede der 149 bewertbaren Städte ein Foto: das Repräsentativbild laut Wikidata (Eigenschaft P18), eingebunden von Wikimedia Commons. Die Zuordnung läuft über die GeoNames-ID; 15 Städte wurden über den englischen Wikipedia-Artikel zugeordnet. Autor und Lizenz stehen auf der Commons-Dateiseite (`bild.seite`) und werden im Wrapped genannt.
